@@ -1,0 +1,74 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2822
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 \
+-- Query 1: Order Fulfillment Performance\
+SELECT \
+    strftime('%Y-%m', o.order_date) as month,\
+    COUNT(*) as total_orders,\
+    AVG(JULIANDAY(l.delivery_date) - JULIANDAY(o.order_date)) as avg_fulfillment_days,\
+    SUM(CASE WHEN l.delivery_status = 'Delivered' THEN 1 ELSE 0 END) as delivered_orders,\
+    ROUND(SUM(CASE WHEN l.delivery_status = 'Delivered' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) as delivery_success_rate\
+FROM orders o\
+LEFT JOIN logistics l ON o.order_id = l.order_id\
+GROUP BY month\
+ORDER BY month;\
+\
+-- Query 2: Product Performance with Inventory Analysis\
+SELECT \
+    p.product_category,\
+    p.product_name,\
+    SUM(oi.quantity) as units_sold,\
+    AVG(p.product_price) as avg_price,\
+    SUM(oi.quantity * p.product_price) as total_revenue,\
+    p.stock_quantity as current_inventory,\
+    ROUND(p.stock_quantity * 1.0 / NULLIF(SUM(oi.quantity), 0), 2) as months_of_supply\
+FROM products p\
+JOIN order_items oi ON p.product_id = oi.product_id\
+GROUP BY p.product_id, p.product_name, p.product_category, p.stock_quantity\
+ORDER BY total_revenue DESC;\
+\
+-- Query 3: Shipping Cost Analysis by Region\
+SELECT \
+    c.customer_city,\
+    c.customer_state,\
+    COUNT(DISTINCT o.order_id) as order_count,\
+    AVG(l.shipping_cost) as avg_shipping_cost,\
+    SUM(l.shipping_cost) as total_shipping_cost,\
+    AVG(JULIANDAY(l.delivery_date) - JULIANDAY(l.ship_date)) as avg_transit_days\
+FROM customers c\
+JOIN orders o ON c.customer_id = o.customer_id\
+JOIN logistics l ON o.order_id = l.order_id\
+GROUP BY c.customer_city, c.customer_state\
+HAVING order_count >= 5\
+ORDER BY total_shipping_cost DESC;\
+\
+-- Query 4: Customer Value vs Shipping Cost\
+SELECT \
+    c.customer_segment,\
+    COUNT(DISTINCT c.customer_id) as customer_count,\
+    AVG(o.order_value) as avg_order_value,\
+    AVG(l.shipping_cost) as avg_shipping_cost,\
+    AVG(o.order_value - l.shipping_cost) as avg_net_revenue,\
+    ROUND(AVG(l.shipping_cost) * 100.0 / AVG(o.order_value), 2) as shipping_cost_percentage\
+FROM customers c\
+JOIN orders o ON c.customer_id = o.customer_id\
+JOIN logistics l ON o.order_id = l.order_id\
+GROUP BY c.customer_segment\
+ORDER BY avg_net_revenue DESC;\
+\
+-- Query 5: Supply Chain Bottleneck Analysis\
+SELECT \
+    l.shipping_mode,\
+    COUNT(*) as shipments,\
+    AVG(JULIANDAY(l.delivery_date) - JULIANDAY(l.ship_date)) as avg_transit_time,\
+    SUM(CASE WHEN l.delivery_status != 'Delivered' THEN 1 ELSE 0 END) as failed_deliveries,\
+    ROUND(SUM(CASE WHEN l.delivery_status != 'Delivered' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) as failure_rate,\
+    AVG(l.shipping_cost) as avg_cost\
+FROM logistics l\
+GROUP BY l.shipping_mode\
+ORDER BY failure_rate DESC;}
